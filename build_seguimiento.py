@@ -962,6 +962,7 @@ def armar_fotos(odk: Odk, personal: Personal, hoy: date, asignado) -> dict:
 # MARS Rosado y Favorita: cada local sube dos encuestas al mes, Percha y Check
 # Outs, en envios separados (el formulario solo deja escoger una por envio).
 PARTES_MA = {"percha": "Percha", "checkouts": "Check Outs"}
+INICIO_MA = "2026-12"               # la encuesta arranco en diciembre 2026: no hay meses anteriores
 
 
 def armar_mars(odk: Odk, personal: Personal, hoy: date, asignado) -> dict:
@@ -992,12 +993,16 @@ def armar_mars(odk: Odk, personal: Personal, hoy: date, asignado) -> dict:
             out.append(f"{faltan} foto(s) sin terminar de subir al servidor")
         return out
 
-    return armar_mensual(odk, personal, hoy, asignado, form=FORM_MA, titulo_="MARS Rosado y Favorita",
+    f = armar_mensual(odk, personal, hoy, asignado, form=FORM_MA, titulo_="MARS Rosado y Favorita",
                          subtitulo="Percha y Check Outs · un registro por local y encuesta cada mes",
                          unidad="locales × encuesta", universo=universo,
                          claves_reg=lambda r: [f"{g(r, 'datos_local/local_id') or ''}|{g(r, 'parte_grp/parte') or ''}"],
                          novedades=novs, campo_local="datos_local/local_id", campo_nombre="local_nombre",
                          can_titulo="Percha y Check Outs")
+    # Sin envios, armar_mensual no sabe cuando empezo la encuesta y mostraria el mes anterior.
+    f["periodos"] = [p for p in f["periodos"] if p["id"] >= INICIO_MA]
+    f["filas"] = [r for r in f["filas"] if r["p"] >= INICIO_MA]
+    return f
 
 
 def asignacion(*formularios: dict) -> dict[str, tuple[str, str]]:
