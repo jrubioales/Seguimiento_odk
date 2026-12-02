@@ -307,7 +307,7 @@ tr.open .caret { transform: rotate(90deg); }
 <script>
 const CARGA = /*__CARGA__*/null;
 const FORMS = [["ac", "Acuerdos comerciales"], ["vis", "Visibilidad"], ["pr", "Promociones"], ["ex", "Exhibiciones ganadas"],
-  ["sos", "SOS percha"], ["pl", "Planes comerciales"], ["co", "Check outs"], ["kb", "KBDS"]];
+  ["sos", "SOS percha"], ["pl", "Planes comerciales"], ["co", "Check outs"], ["kb", "KBDS"], ["fp", "Fotos perchas"]];
 const RECARGA_MIN = 2;  // cada cuantos minutos se revisa si hay datos nuevos
 
 let D = null;
@@ -628,13 +628,13 @@ const sinPersona = n => /^sin (alcance|asignar)/i.test(n) ? 1 : 0;
 /* ---------- SOS, planes, check outs y KBDS ---------- */
 // Tarjetas de resumen y dos mini pestañas: Avance (barras por zona, cadena y
 // plan o canal) y Faltantes (lista filtrable para mandar al grupo).
-const MENSUALES = ["sos", "pl", "co", "kb"];
+const MENSUALES = ["sos", "pl", "co", "kb", "fp"];
 const PIL_M = { ok: ["subida", "Subido"], nov: ["nov", "Con novedad"], pen: ["falta", "Falta"], no: ["falta", "No subió"] };
 const ESTADOS_M = [["falta", "Solo faltantes"], ["", "Todos"], ["subida", "Solo subidos"], ["nov", "Con novedad"]];
 const canNombre = f => f.key === "pl" ? "plan" : "canal";
 const cadNombre = f => f.key === "pl" || f.key === "co" ? "cliente" : "cadena";
 const colsM = f => [["id", "Código"], ["loc", "Local"], ["cad", cadNombre(f)], ...(f.can_titulo ? [["can", canNombre(f)]] : []),
-  ["obj", f.key === "co" ? "Percha" : "Formato"], ["zon", "Zona"], ["e", "Estado"], ["f", "Visita"], ["mer", "Quién"]];
+  ["obj", f.key === "co" ? "Percha" : f.key === "fp" ? "Ciudad" : "Formato"], ["zon", "Zona"], ["e", "Estado"], ["f", "Visita"], ["mer", "Quién"]];
 const horaDatos = () => new Date(D.actualizado).toLocaleString("es-EC", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const periodoM = f => f.periodos.find(p => p.id === st.per[f.key])?.label || "";
 

@@ -53,6 +53,7 @@ FORM_SOS = "sos_participacion_percha_moderno"
 FORM_PL = "planes_comerciales"
 FORM_CO = "check_outs"
 FORM_KB = "kbds"
+FORM_FP = "fotos_perchas"
 
 MESES_VIS = 2                      # meses que muestra visibilidad (el actual y el anterior)
 SEMANAS_PROMO = 4                  # semanas hacia atras que muestra promociones
@@ -724,9 +725,24 @@ def meses_desde(hoy: date, n: int) -> tuple[date, list[str]]:
 def armar_mensual(odk: Odk, personal: Personal, hoy: date, asignado: dict[str, tuple[str, str]], *,
                   form: str, titulo_: str, subtitulo: str, unidad: str, universo: list[dict],
                   claves_reg, novedades, campo_local: str, campo_nombre: str,
-                  can_titulo: str = "") -> dict:
-    """``universo``: filas {k, id, loc, cad, zon, can, obj}; ``claves_reg(r)``: las k que cubre un registro."""
-    inicio, meses = meses_desde(hoy, MESES_MENS)
+                  can_titulo: str = "", ciclos: list[tuple[date, date]] | None = None) -> dict:
+    """``universo``: filas {k, id, loc, cad, zon, can, obj}; ``claves_reg(r)``: las k que cubre un registro.
+
+    ``ciclos``: periodos propios (inicio, fin) en vez de meses calendario; el id
+    del periodo es la fecha de inicio.
+    """
+    if ciclos:
+        inicio, meses = ciclos[0][0], [c[0].isoformat() for c in ciclos]
+        etiquetas = {c[0].isoformat(): etiqueta_ciclo(*c) for c in ciclos}
+
+        def periodo_de(f: date) -> str:
+            return next((c[0].isoformat() for c in ciclos if c[0] <= f <= c[1]), "")
+    else:
+        inicio, meses = meses_desde(hoy, MESES_MENS)
+        etiquetas = {}
+
+        def periodo_de(f: date) -> str:
+            return f.strftime("%Y-%m")
     registros = odk.registros(form, desde=inicio - timedelta(days=1))
     por: dict[tuple[str, str], list[dict]] = defaultdict(list)
     subio_local: dict[str, Counter] = defaultdict(Counter)
@@ -735,13 +751,13 @@ def armar_mensual(odk: Odk, personal: Personal, hoy: date, asignado: dict[str, t
         if not f:
             continue
         for k in claves_reg(r):
-            por[(k, f.strftime("%Y-%m"))].append(r)
+            por[(k, periodo_de(f))].append(r)
         subio_local[g(r, campo_local) or ""][titulo(g(r, "__system/submitterName"))] += 1
     # Los meses antes del primer registro son de antes de que existiera la encuesta.
-    con_datos = {m for (_, m) in por}
+    con_datos = {m for (_, m) in por if m}
     meses = [m for m in meses if not con_datos or m >= min(con_datos)]
 
-    mes_hoy = hoy.strftime("%Y-%m")
+    mes_hoy = periodo_de(hoy)
     filas = []
     for u in universo:
         mer, sup = asignado.get(u["id"], ("Sin asignar", "Sin asignar"))
@@ -771,8 +787,8 @@ def armar_mensual(odk: Odk, personal: Personal, hoy: date, asignado: dict[str, t
         "subtitulo": subtitulo,
         "unidad": unidad,
         "can_titulo": can_titulo,
-        "periodos": [{"id": m, "label": etiqueta_mes(m)} for m in meses][::-1],
-        "periodo_tipo": "mes",
+        "periodos": [{"id": m, "label": etiquetas.get(m) or etiqueta_mes(m)} for m in meses][::-1],
+        "periodo_tipo": "ciclo" if ciclos else "mes",
         "filas": filas,
         "fuera": fuera_de_lista(extra, campo_local, campo_nombre, "fecha"),
         "registros": len(registros),
@@ -892,6 +908,54 @@ def armar_kbds(odk: Odk, personal: Personal, hoy: date, asignado) -> dict:
                          unidad="locales", universo=universo,
                          claves_reg=lambda r: [g(r, "datos_local/local_id") or ""], novedades=novs,
                          campo_local="datos_local/local_id", campo_nombre="datos_local/local_nombre")
+
+
+# Fotos perchas (Atimasa): planograma + percha de cada local una vez por CICLO.
+# Los tres primeros ciclos son a mano; desde enero 2027, del 1 al 15 y del 16
+# a fin de mes.
+CICLOS_FP_FIJOS = [(date(2026, 11, 24), date(2026, 12, 3)),
+                   (date(2026, 12, 4), date(2026, 12, 11)),
+                   (date(2026, 12, 12), date(2026, 12, 31))]
+CICLOS_FP = 3                      # ciclos hacia atras que muestra Fotos perchas
+
+
+def ciclos_fp(hoy: date) -> list[tuple[date, date]]:
+    """Ciclos ya empezados, del mas viejo al actual (solo los ultimos CICLOS_FP)."""
+    ciclos = [c for c in CICLOS_FP_FIJOS if c[0] <= hoy]
+    m = date(2027, 1, 1)
+    while m <= hoy:
+        fin_mes = (m.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+        ciclos += [c for c in ((m, m.replace(day=15)), (m.replace(day=16), fin_mes)) if c[0] <= hoy]
+        m = fin_mes + timedelta(days=1)
+    return ciclos[-CICLOS_FP:]
+
+
+def etiqueta_ciclo(ini: date, fin: date) -> str:
+    corto = lambda d: f"{d.day} {MESES[d.month - 1][:3]}"
+    return f"{corto(ini)} – {corto(fin)} {fin.year}"
+
+
+def armar_fotos(odk: Odk, personal: Personal, hoy: date, asignado) -> dict:
+    zonas = {k: v["label"] for k, v in opciones_xml(odk.xml(FORM_FP), "zonas").items()}
+    universo = [{"k": u["name"], "id": u["name"], "loc": con_ciudad(u.get("label"), u.get("ciudad")),
+                 "cad": limpio(u.get("cadena")), "zon": zona_txt(zonas.get(u.get("zona"), u.get("zona"))),
+                 "obj": limpio(u.get("ciudad")).title()}
+                for u in odk.lista(FORM_FP, "locales_fotos.csv")]
+
+    def novs(r):
+        out = []
+        if not g(r, "plano_grp/foto_plano_1"):
+            out.append("Sin foto del planograma")
+        if (faltan := fotos_incompletas(r)):
+            out.append(f"{faltan} foto(s) sin terminar de subir al servidor")
+        return out
+
+    return armar_mensual(odk, personal, hoy, asignado, form=FORM_FP, titulo_="Fotos perchas",
+                         subtitulo="Atimasa · planograma y percha de cada local una vez por ciclo",
+                         unidad="locales", universo=universo,
+                         claves_reg=lambda r: [(g(r, "datos_local/local_id") or "").upper()], novedades=novs,
+                         campo_local="datos_local/local_id", campo_nombre="local_nombre",
+                         ciclos=ciclos_fp(hoy))
 
 
 def asignacion(*formularios: dict) -> dict[str, tuple[str, str]]:
@@ -1245,7 +1309,8 @@ def main() -> None:
     ex = armar_exhibiciones(odk, personal, hoy, clave, con_fotos=not args.sin_fotos)
     asig = asignacion(pr, vi, ac)
     mensuales = {}
-    for k, armar in (("sos", armar_sos), ("pl", armar_planes), ("co", armar_checkouts), ("kb", armar_kbds)):
+    for k, armar in (("sos", armar_sos), ("pl", armar_planes), ("co", armar_checkouts), ("kb", armar_kbds),
+                      ("fp", armar_fotos)):
         mensuales[k] = armar(odk, personal, hoy, asig)
 
     datos = {
