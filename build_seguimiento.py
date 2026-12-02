@@ -54,6 +54,7 @@ FORM_PL = "planes_comerciales"
 FORM_CO = "check_outs"
 FORM_KB = "kbds"
 FORM_FP = "fotos_perchas"
+FORM_MA = "mars_rosado_favorita"
 
 MESES_VIS = 2                      # meses que muestra visibilidad (el actual y el anterior)
 SEMANAS_PROMO = 4                  # semanas hacia atras que muestra promociones
@@ -958,6 +959,47 @@ def armar_fotos(odk: Odk, personal: Personal, hoy: date, asignado) -> dict:
                          ciclos=ciclos_fp(hoy))
 
 
+# MARS Rosado y Favorita: cada local sube dos encuestas al mes, Percha y Check
+# Outs, en envios separados (el formulario solo deja escoger una por envio).
+PARTES_MA = {"percha": "Percha", "checkouts": "Check Outs"}
+
+
+def armar_mars(odk: Odk, personal: Personal, hoy: date, asignado) -> dict:
+    xml = odk.xml(FORM_MA)
+    zonas = {k: v["label"] for k, v in opciones_xml(xml, "zonas").items()}
+    # La etiqueta de la cadena trae negritas y una ayuda en <span>: queda solo el nombre.
+    cadenas = {k: re.sub(r"<.*", "", v["label"], flags=re.S).replace("*", "").strip()
+               for k, v in opciones_xml(xml, "cadenas").items()}
+    motivos = {k: v["label"] for k, v in opciones_xml(xml, "motivos").items()}
+    universo = [{"k": f"{u['name']}|{parte}", "id": u["name"], "loc": con_ciudad(u.get("label"), u.get("ciudad")),
+                 "cad": limpio(cadenas.get(u.get("cadena"), u.get("cadena"))),
+                 "zon": zona_txt(zonas.get(u.get("zona"), u.get("zona"))), "can": nombre,
+                 "obj": limpio(u.get("formato"))}
+                for u in odk.lista(FORM_MA, "locales_mars.csv") for parte, nombre in PARTES_MA.items()]
+
+    def novs(r):
+        # Cada pantalla de numeros trae su "¿Que paso?" (motivo_<grupo>) si algo cambio mucho.
+        out = []
+        for grupo in r.values():
+            if not isinstance(grupo, dict):
+                continue
+            for k, v in grupo.items():
+                if k.startswith("motivo_") and not k.endswith("_detalle") and v:
+                    det = limpio(grupo.get(k + "_detalle"))
+                    out.append("Cambio fuerte contra el registro anterior: "
+                               + (det if v == "otro" and det else motivos.get(v, v)))
+        if (faltan := fotos_incompletas(r)):
+            out.append(f"{faltan} foto(s) sin terminar de subir al servidor")
+        return out
+
+    return armar_mensual(odk, personal, hoy, asignado, form=FORM_MA, titulo_="MARS Rosado y Favorita",
+                         subtitulo="Percha y Check Outs · un registro por local y encuesta cada mes",
+                         unidad="locales × encuesta", universo=universo,
+                         claves_reg=lambda r: [f"{g(r, 'datos_local/local_id') or ''}|{g(r, 'parte_grp/parte') or ''}"],
+                         novedades=novs, campo_local="datos_local/local_id", campo_nombre="local_nombre",
+                         can_titulo="Percha y Check Outs")
+
+
 def asignacion(*formularios: dict) -> dict[str, tuple[str, str]]:
     """Codigo de local -> (mercaderista, supervisor) segun las pestañas que ya los conocen."""
     out: dict[str, tuple[str, str]] = {}
@@ -1310,7 +1352,7 @@ def main() -> None:
     asig = asignacion(pr, vi, ac)
     mensuales = {}
     for k, armar in (("sos", armar_sos), ("pl", armar_planes), ("co", armar_checkouts), ("kb", armar_kbds),
-                      ("fp", armar_fotos)):
+                      ("fp", armar_fotos), ("ma", armar_mars)):
         mensuales[k] = armar(odk, personal, hoy, asig)
 
     datos = {
