@@ -191,6 +191,13 @@ nav button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(-
 .g-dia { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--grid); font-size: 14px; }
 #gTip { position: fixed; z-index: 50; pointer-events: none; background: var(--surface); color: var(--ink); border: 1px solid var(--ring); border-radius: 8px; padding: 6px 10px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.12); display: none; }
 .btn2 { border: 1px solid var(--ring); background: var(--surface); border-radius: 8px; padding: 6px 10px; cursor: pointer; font-size: 13px; }
+.bx { position: relative; }
+.bx summary { list-style: none; }
+.bx summary::-webkit-details-marker { display: none; }
+.bx-pop { position: absolute; z-index: 40; top: calc(100% + 4px); right: 0; width: 280px; max-width: calc(100vw - 32px); background: var(--surface); border: 1px solid var(--ring); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.14); padding: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.bx-pop label { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.bx-pop input[type=date] { background: var(--surface); color: var(--ink); border: 1px solid var(--ring); border-radius: 8px; padding: 5px 7px; font: inherit; }
+.bx-pop .clear { align-self: flex-start; padding: 2px 0; border: 0; background: none; color: var(--accent); cursor: pointer; font: inherit; }
 
 table { border-collapse: collapse; width: 100%; font-size: 14px; }
 th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
@@ -953,7 +960,7 @@ function renderEx(f) {
   const sel = `<select data-f="dim" aria-label="Agrupar por" style="background:var(--surface);border:1px solid var(--ring);border-radius:8px;padding:6px 9px">${DIMS.map(([k, t]) => `<option value="${k}"${k === dim ? " selected" : ""}>Por ${t.toLowerCase()}</option>`).join("")}</select>`;
   $("#main").innerHTML = franjaEx(f) + resumen + vistas + graficoEx(f) + `<section class="card">
     <div class="card-head"><h2>Exhibiciones por ${esc(nombreDim.toLowerCase())}</h2>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">${sel}<button class="btn2" type="button" data-csv>Descargar</button></div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">${sel}${bajarRangoEx(f, w)}</div></div>
     ${lista.length ? `<div class="tbl"><table>
       <thead><tr><th>${esc(nombreDim)}</th><th class="n">Activas</th><th class="n">Ganadas</th><th class="n">Perdidas</th><th class="n hide-sm">Días activas (prom.)</th></tr></thead>
       <tbody>${filas}</tbody></table></div>
@@ -1436,18 +1443,39 @@ async function armarPpt() {
   } finally { btn.disabled = false; }
 }
 
+// Descargar: por defecto la semana elegida; se puede poner otro rango de fechas.
+function bajarRangoEx(f, w) {
+  const min = f.filas.reduce((m, r) => r.alta && r.alta < m ? r.alta : m, D.hoy);
+  const desde = st.bxDesde || w.ini, hasta = st.bxHasta || w.fin;
+  return `<details class="bx">
+    <summary class="btn2">Descargar ▾</summary>
+    <div class="bx-pop">
+      <b>Exhibiciones de estas fechas</b>
+      <label>Desde <input type="date" data-bx="desde" value="${desde}" min="${min}" max="${D.hoy}"></label>
+      <label>Hasta <input type="date" data-bx="hasta" value="${hasta}" min="${min}" max="${D.hoy}"></label>
+      <span class="sub">Salen las que estuvieron activas algún día del rango, con los filtros de arriba.</span>
+      <button class="btn2" type="button" data-csv>Descargar Excel</button>
+      <button class="clear" type="button" data-bxsem>Volver a la semana elegida</button>
+    </div></details>`;
+}
+
 function descargarEx(f) {
-  const w = semanaEx(st.per.ex), per = f.periodos.find(p => p.id === st.per.ex)?.label || "";
+  const sem = semanaEx(st.per.ex);
+  let ini = st.bxDesde || sem.ini, fin = st.bxHasta || sem.fin;
+  if (ini > fin) [ini, fin] = [fin, ini];
+  const w = { ini, fin: fin < D.hoy ? fin : D.hoy };
+  const esSemana = ini === sem.ini && fin === sem.fin;
+  const per = esSemana ? f.periodos.find(p => p.id === st.per.ex)?.label || "" : `Del ${fdate(ini)} al ${fdate(fin)}`;
   const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const cab = ["Semana", "Estado al cierre", "Ganada en la semana", "Local", "Código", "Canal", "Cadena", "Zona", "Tipo", "Negocio", "Categoría", "SKU", "Mercaderista", "Supervisor", "Fecha alta", "Fecha baja", "Días activa", "Última vez vista", "Motivo baja", "Comentario", "Fotos"];
-  const rs = filasPeriodo(f).sort((a, b) => a.loc.localeCompare(b.loc, "es"));
+  const cab = [esSemana ? "Semana" : "Fechas", "Estado al cierre", esSemana ? "Ganada en la semana" : "Ganada en las fechas", "Local", "Código", "Canal", "Cadena", "Zona", "Tipo", "Negocio", "Categoría", "SKU", "Mercaderista", "Supervisor", "Fecha alta", "Fecha baja", "Días activa", "Última vez vista", "Motivo baja", "Comentario", "Fotos"];
+  const rs = exFiltro(f).filter(r => r.alta <= w.fin && (!r.baja || r.baja >= w.ini)).sort((a, b) => a.loc.localeCompare(b.loc, "es") || a.alta.localeCompare(b.alta));
   const lineas = [cab.map(q).join(";")].concat(rs.map(r => {
     const perdida = r.baja && r.baja <= w.fin;
     return [per, perdida ? "Perdida" : "Activa", r.alta >= w.ini ? "Sí" : "No", r.loc, r.lid, r.can, r.cad, r.zon, r.tipo, r.neg.join(", "), r.cat.join(", "), r.skus.join(" + "),
       r.mer, r.sup, fdate(r.alta), perdida ? fdate(r.baja) : "", perdida ? dias(r.alta, r.baja) : dias(r.alta, w.fin), fdate(r.vista), perdida ? r.mot : "", perdida ? r.com : "",
       fotosHasta(r, w).map(etiquetaFoto).join(" | ")].map(q).join(";");
   }));
-  bajar(lineas, `exhibiciones_ganadas_${st.per.ex}.csv`);
+  bajar(lineas, esSemana ? `exhibiciones_ganadas_${st.per.ex}.csv` : `exhibiciones_ganadas_${ini}_a_${fin}.csv`);
 }
 
 /* ---------- eventos ---------- */
@@ -1518,6 +1546,21 @@ document.addEventListener("change", ev => {
   if ("exdesde" in d) st.exDesde = ev.target.value; else st.exHasta = ev.target.value;
   st.exDia = ""; renderMain(D.formularios[st.tab]);
 });
+// Rango de la descarga de exhibiciones (no cambia lo que se ve en pantalla).
+document.addEventListener("change", ev => {
+  const k = ev.target.dataset?.bx; if (!k || !ev.target.value) return;
+  if (k === "desde") st.bxDesde = ev.target.value; else st.bxHasta = ev.target.value;
+});
+document.addEventListener("click", ev => {
+  if (ev.target.closest("[data-bxsem]")) {
+    st.bxDesde = st.bxHasta = "";
+    const w = semanaEx(st.per.ex);
+    document.querySelector("[data-bx=desde]").value = w.ini; document.querySelector("[data-bx=hasta]").value = w.fin;
+    return;
+  }
+  const bx = document.querySelector("details.bx[open]");
+  if (bx && !ev.target.closest("details.bx")) bx.open = false;
+});
 function ocultarTip() { const t = $("#gTip"); if (t) t.style.display = "none"; }
 document.addEventListener("mousemove", ev => {
   const r = ev.target.closest?.("[data-tip]");
@@ -1539,8 +1582,8 @@ function descargar(f) {
   const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const per = f.periodos.find(p => p.id === st.per[f.key])?.label || "";
   const canal = f.can_titulo ? [f.key === "pl" ? "Plan" : "Canal"] : [];
-  const cab = ["Periodo", "Estado", "Mercaderista", "Supervisor", "Zona", "Local", "Código", "Cadena / cliente", ...canal, ...(f.key === "ac" ? ["Acuerdo"] : []), "Negocio", "Categoría", "Fecha", "Subido por", "Novedad"];
-  const lineas = [cab.map(q).join(";")].concat(rs.map(r => [per, est(r), r.mer, r.sup, r.zon, r.loc, r.id, r.cad, ...(canal.length ? [r.can] : []), ...(f.key === "ac" ? [r.acu] : []), r.neg.join(", "), r.cat.join(", "), fdate(r.f), r.por, r.nov.join(" | ")].map(q).join(";")));
+  const cab = ["Periodo", "Estado", "Mercaderista", "Supervisor", "Zona", "Local", "Código", "Cadena / cliente", ...canal, ...(f.key === "ac" ? ["Acuerdo", "Tipo de mueble"] : []), "Negocio", "Categoría", "Fecha", "Subido por", "Novedad"];
+  const lineas = [cab.map(q).join(";")].concat(rs.map(r => [per, est(r), r.mer, r.sup, r.zon, r.loc, r.id, r.cad, ...(canal.length ? [r.can] : []), ...(f.key === "ac" ? [r.acu, r.mue ?? (r.obj || "").split(" · ")[0]] : []), r.neg.join(", "), r.cat.join(", "), fdate(r.f), r.por, r.nov.join(" | ")].map(q).join(";")));
   bajar(lineas, `seguimiento_${f.key}_${st.per[f.key]}.csv`);
 }
 

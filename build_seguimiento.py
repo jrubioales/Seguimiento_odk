@@ -562,6 +562,7 @@ def armar_acuerdos(odk: Odk, personal: Personal, hoy: date) -> dict:
             filas.append({
                 "p": s.isoformat(),
                 "acu": u.get("acuerdo", ""),
+                "mue": " | ".join(dict.fromkeys(limpio(m) for m in muebles)),
                 "id": u.get("local_id", ""),
                 "loc": limpio(u.get("local_nombre")) + (f" · {u['ciudad']}" if u.get("ciudad") else ""),
                 "cad": limpio(u.get("cadena_label")),
