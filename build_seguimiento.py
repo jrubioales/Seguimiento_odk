@@ -946,7 +946,8 @@ def armar_fotos(odk: Odk, personal: Personal, hoy: date, asignado) -> dict:
 
     def novs(r):
         out = []
-        if not g(r, "plano_grp/foto_plano_1"):
+        # desde 2026-12-04 el planograma se puede saltar si ya esta subido y no cambio (plano_accion = igual)
+        if not g(r, "plano_grp/foto_plano_1") and g(r, "plano_grp/plano_accion") != "igual":
             out.append("Sin foto del planograma")
         if (faltan := fotos_incompletas(r)):
             out.append(f"{faltan} foto(s) sin terminar de subir al servidor")
