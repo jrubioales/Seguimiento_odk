@@ -1455,11 +1455,14 @@ function bajarRangoEx(f, w) {
       <label>Hasta <input type="date" data-bx="hasta" value="${hasta}" min="${min}" max="${D.hoy}"></label>
       <span class="sub">Salen las que estuvieron activas algún día del rango, con los filtros de arriba.</span>
       <button class="btn2" type="button" data-csv>Descargar Excel</button>
+      <button class="btn2" type="button" data-csv="cat">Descargar por categoría</button>
+      <span class="sub">Por categoría: una fila por cada categoría de la exhibición, con sus SKU.</span>
       <button class="clear" type="button" data-bxsem>Volver a la semana elegida</button>
     </div></details>`;
 }
 
-function descargarEx(f) {
+function descargarEx(f, modo) {
+  const porCat = modo === "cat";
   const sem = semanaEx(st.per.ex);
   let ini = st.bxDesde || sem.ini, fin = st.bxHasta || sem.fin;
   if (ini > fin) [ini, fin] = [fin, ini];
@@ -1469,13 +1472,19 @@ function descargarEx(f) {
   const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const cab = [esSemana ? "Semana" : "Fechas", "Estado al cierre", esSemana ? "Ganada en la semana" : "Ganada en las fechas", "Local", "Código", "Canal", "Cadena", "Zona", "Tipo", "Negocio", "Categoría", "SKU", "Mercaderista", "Supervisor", "Fecha alta", "Fecha baja", "Días activa", "Última vez vista", "Motivo baja", "Comentario", "Fotos"];
   const rs = exFiltro(f).filter(r => r.alta <= w.fin && (!r.baja || r.baja >= w.ini)).sort((a, b) => a.loc.localeCompare(b.loc, "es") || a.alta.localeCompare(b.alta));
-  const lineas = [cab.map(q).join(";")].concat(rs.map(r => {
+  const fila = (r, cat, skus) => {
     const perdida = r.baja && r.baja <= w.fin;
-    return [per, perdida ? "Perdida" : "Activa", r.alta >= w.ini ? "Sí" : "No", r.loc, r.lid, r.can, r.cad, r.zon, r.tipo, r.neg.join(", "), r.cat.join(", "), r.skus.join(" + "),
+    return [per, perdida ? "Perdida" : "Activa", r.alta >= w.ini ? "Sí" : "No", r.loc, r.lid, r.can, r.cad, r.zon, r.tipo, r.neg.join(", "), cat, skus.join(" + "),
       r.mer, r.sup, fdate(r.alta), perdida ? fdate(r.baja) : "", perdida ? dias(r.alta, r.baja) : dias(r.alta, w.fin), fdate(r.vista), perdida ? r.mot : "", perdida ? r.com : "",
       fotosHasta(r, w).map(etiquetaFoto).join(" | ")].map(q).join(";");
-  }));
-  bajar(lineas, esSemana ? `exhibiciones_ganadas_${st.per.ex}.csv` : `exhibiciones_ganadas_${ini}_a_${fin}.csv`);
+  };
+  // Por categoría: una fila por categoría (solo las elegidas arriba, si hay), con los SKU de esa categoría.
+  const cuerpo = porCat
+    ? rs.flatMap(r => r.cat.filter(c => !st.cats.length || st.cats.includes(c)).map(c => fila(r, c, r.sc?.[c]?.length ? r.sc[c] : r.skus)))
+    : rs.map(r => fila(r, r.cat.join(", "), r.skus));
+  const lineas = [cab.map(q).join(";")].concat(cuerpo);
+  const nombre = esSemana ? `exhibiciones_ganadas_${st.per.ex}` : `exhibiciones_ganadas_${ini}_a_${fin}`;
+  bajar(lineas, `${nombre}${porCat ? "_por_categoria" : ""}.csv`);
 }
 
 /* ---------- eventos ---------- */
@@ -1536,7 +1545,7 @@ document.addEventListener("click", ev => {
   if (d.vista) { st.vista = d.vista; renderMain(D.formularios[st.tab]); return; }
   if (d.ver) { st.ver = d.ver; st.limit = 100; renderMain(D.formularios[st.tab]); return; }
   if ("more" in d) { st.limit += 200; renderMain(D.formularios[st.tab]); return; }
-  if ("csv" in d) descargar(D.formularios[st.tab]);
+  if ("csv" in d) descargar(D.formularios[st.tab], d.csv);
 });
 
 // Gráfico de exhibiciones: elegir día y tooltip al pasar sobre un punto.
@@ -1575,8 +1584,8 @@ document.addEventListener("mousemove", ev => {
   t.style.left = x + "px"; t.style.top = (ev.clientY - t.offsetHeight - 12 < 0 ? ev.clientY + 16 : ev.clientY - t.offsetHeight - 12) + "px";
 });
 
-function descargar(f) {
-  if (f.key === "ex") return descargarEx(f);
+function descargar(f, modo) {
+  if (f.key === "ex") return descargarEx(f, modo);
   const rs = filasPeriodo(f).sort((a, b) => a.mer.localeCompare(b.mer, "es") || a.loc.localeCompare(b.loc, "es"));
   const est = r => r.e === "ok" ? "Subido" : r.e === "nov" ? "Subido con novedad" : "Falta subir";
   const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;

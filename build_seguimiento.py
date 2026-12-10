@@ -1279,6 +1279,8 @@ def armar_exhibiciones(odk: Odk, personal: Personal, hoy: date, clave: str | Non
             "skus": list(dict.fromkeys(skus)) or [limpio(u.get("skus"))],
             "neg": ordenados(n.strip().upper() for n in (u.get("negocios") or "").split("+")) or [SIN_NEGOCIO],
             "cat": ordenados(cats) or ["SIN CATEGORÍA"],
+            # SKU de cada categoria (para la descarga con una fila por categoria).
+            "sc": {c: list(dict.fromkeys(s for s, c2 in zip(skus, cats) if c2 == c)) for c in dict.fromkeys(cats)},
             "alta": alta.isoformat(),
             "baja": baja.isoformat() if baja else "",
             "vista": (u.get("ultima_vista") or "")[:10],
