@@ -916,8 +916,8 @@ def armar_kbds(odk: Odk, personal: Personal, hoy: date, asignado) -> dict:
 # Los tres primeros ciclos son a mano; desde enero 2027, del 1 al 15 y del 16
 # a fin de mes.
 CICLOS_FP_FIJOS = [(date(2026, 11, 24), date(2026, 12, 3)),
-                   (date(2026, 12, 4), date(2026, 12, 11)),
-                   (date(2026, 12, 12), date(2026, 12, 31))]
+                   (date(2026, 12, 4), date(2026, 12, 16)),
+                   (date(2026, 12, 17), date(2026, 12, 31))]
 CICLOS_FP = 3                      # ciclos hacia atras que muestra Fotos perchas
 
 
